@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -25,9 +26,9 @@ class FCMService {
 
     // Configure message handling
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      print("Received foreground message: ${message.messageId}");
-      print("Notification: ${message.notification?.title}");
-      print("Data: ${message.data}");
+      debugPrint("Received foreground message: ${message.messageId}");
+      debugPrint("Notification: ${message.notification?.title}");
+      debugPrint("Data: ${message.data}");
       _showNotification(message);
     });
 
@@ -41,12 +42,12 @@ class FCMService {
       provisional: false,
     );
 
-    print('User granted permission: ${settings.authorizationStatus}');
+    debugPrint('User granted permission: ${settings.authorizationStatus}');
 
     // Get the token
     String? newToken = await _firebaseMessaging.getToken();
     if (newToken != null) {
-      print('New FCM Token: $newToken');
+      debugPrint('New FCM Token: $newToken');
       await _handleTokenUpdate(newToken);
     }
 
@@ -131,26 +132,26 @@ class FCMService {
 
   static void _onNotificationTap(NotificationResponse response) {
     // Handle notification tap
-    print('Notification tapped with payload: ${response.payload}');
+    debugPrint('Notification tapped with payload: ${response.payload}');
     // Add your navigation logic here
   }
 
   static Future<void> _handleTokenUpdate(String newToken) async {
     try {
       await _firebaseMessaging.subscribeToTopic(TOPIC_ALL_USERS);
-      print('Subscribed to topic: $TOPIC_ALL_USERS with token: $newToken');
+      debugPrint('Subscribed to topic: $TOPIC_ALL_USERS with token: $newToken');
       
       await _prefs.setString(KEY_FCM_TOKEN, newToken);
-      print('New token saved: $newToken');
+      debugPrint('New token saved: $newToken');
     } catch (e) {
-      print('Error in handleTokenUpdate: $e');
+      debugPrint('Error in handleTokenUpdate: $e');
     }
   }
 }
 
 @pragma('vm:entry-point')
 Future<void> _backgroundMessageHandler(RemoteMessage message) async {
-  print("Handling background message: ${message.messageId}");
-  print("Background notification: ${message.notification?.title}");
-  print("Background data: ${message.data}");
+  debugPrint("Handling background message: ${message.messageId}");
+  debugPrint("Background notification: ${message.notification?.title}");
+  debugPrint("Background data: ${message.data}");
 }

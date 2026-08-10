@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -15,7 +13,6 @@ import 'package:orgfarm/services/constant.dart';
 import 'package:orgfarm/services/remote_config_service.dart';
 import 'package:orgfarm/utils_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -68,12 +65,10 @@ void showUpdateAlert(BuildContext context) {
 }
 
 Future<void> main() async {
-WidgetsFlutterBinding.ensureInitialized();
+  WidgetsFlutterBinding.ensureInitialized();
+  // Firebase.initializeApp is fast and required before any Firebase API is
+  // touched, so it's the only thing worth blocking the first frame on.
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(Constants.isRelease);
-  
-  // Initialize FCM Service
-  await FCMService.initialize();
 
   runApp(
     ChangeNotifierProvider(
@@ -84,6 +79,21 @@ WidgetsFlutterBinding.ensureInitialized();
       ),
     ),
   );
+
+  // Everything below involves permission prompts / network calls (FCM token
+  // fetch, topic subscription, analytics setup) that used to block runApp,
+  // delaying the first frame and the WebView load by seconds. Run them after
+  // the first frame instead so the app is interactive immediately.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initDeferredServices());
+  });
+}
+
+Future<void> _initDeferredServices() async {
+  await Future.wait([
+    FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(Constants.isRelease),
+    FCMService.initialize(),
+  ]);
 }
 
 class WebViewExample extends StatefulWidget {
@@ -170,7 +180,11 @@ class _WebViewExampleState extends State<WebViewExample> {
 
   @override
   Widget build(BuildContext context) {
-    final loadingState = Provider.of<LoadingState>(context);
+    // read (not watch): this widget doesn't need to rebuild every time the
+    // loading flag flips — only the indicator below does. Watching here used
+    // to rebuild the whole tree (including recreating the _WebViewWidget
+    // instance) on every page navigation.
+    final loadingState = context.read<LoadingState>();
 
     return WillPopScope(
       onWillPop: _onWillPop,
@@ -179,10 +193,14 @@ class _WebViewExampleState extends State<WebViewExample> {
           body: Stack(
             children: [
               _WebViewWidget(loadingState: loadingState, controller: _webViewController),
-              if (loadingState.isLoading)
-                const Center(
-                  child: CupertinoActivityIndicator(radius: 10), // Cupertino loading indicator
-                ),
+              Selector<LoadingState, bool>(
+                selector: (_, state) => state.isLoading,
+                builder: (context, isLoading, _) => isLoading
+                    ? const Center(
+                        child: CupertinoActivityIndicator(radius: 10), // Cupertino loading indicator
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
         ),
