@@ -276,12 +276,23 @@ class __WebViewWidgetState extends State<_WebViewWidget> {
           },
           onNavigationRequest: (NavigationRequest request) {
             debugPrint('Navigating to ${request.url}');
+            if (Utils.shouldOpenExternally(request.url)) {
+              unawaited(_openExternally(request.url));
+              return NavigationDecision.prevent;
+            }
             return NavigationDecision.navigate;
           },
         ),
       )
      ..setUserAgent('orgfarm-mobile-app') // Set the custom user-agent
      ..loadRequest(Uri.parse('https://orgfarm.store'));
+  }
+
+  Future<void> _openExternally(String url) async {
+    final opened = await Utils.openExternally(url);
+    if (!opened && mounted) {
+      SnackBarUtils.showCustomSnackBar(context, 'Could not open this link.');
+    }
   }
 
   @override
