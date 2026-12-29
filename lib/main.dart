@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:orgfarm/back_handler.dart';
 import 'package:orgfarm/fcm_service.dart';
 import 'package:orgfarm/firebase_options.dart';
 import 'package:orgfarm/services/constant.dart';
@@ -105,6 +106,7 @@ class WebViewExample extends StatefulWidget {
 
 class _WebViewExampleState extends State<WebViewExample> {
   final _webViewController = WebViewController();
+  final _redirectSkipper = RedirectSkipper();
   // String _authStatus = 'Unknown';
 
 
@@ -186,13 +188,21 @@ class _WebViewExampleState extends State<WebViewExample> {
     // instance) on every page navigation.
     final loadingState = context.read<LoadingState>();
 
-    return WillPopScope(
-      onWillPop: _onWillPop,
+    return BackHandler(
+      canGoBack: _webViewController.canGoBack,
+      goBack: () {
+        _redirectSkipper.wentBack();
+        return _webViewController.goBack();
+      },
       child: SafeArea(
         child: Scaffold(
           body: Stack(
             children: [
-              _WebViewWidget(loadingState: loadingState, controller: _webViewController),
+              _WebViewWidget(
+                loadingState: loadingState,
+                controller: _webViewController,
+                redirectSkipper: _redirectSkipper,
+              ),
               Selector<LoadingState, bool>(
                 selector: (_, state) => state.isLoading,
                 builder: (context, isLoading, _) => isLoading
@@ -207,42 +217,18 @@ class _WebViewExampleState extends State<WebViewExample> {
       ),
     );
   }
-
-Future<bool> _onWillPop() async {
-  if (await _webViewController.canGoBack()) {
-    _webViewController.goBack();
-    return false;
-  } else {
-    return await showDialog(
-      context: context,
-      builder: (context) => CupertinoAlertDialog(
-        title: Text('Exit App'),
-        content: Text('Are you sure you want to exit the app?'),
-        actions: [
-          CupertinoDialogAction(
-            child: Text('No'),
-            onPressed: () {
-              Navigator.of(context).pop(false);
-            },
-          ),
-          CupertinoDialogAction(
-            child: Text('Yes'),
-            onPressed: () {
-              Navigator.of(context).pop(true);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
 }
 
 class _WebViewWidget extends StatefulWidget {
   final LoadingState loadingState;
   final WebViewController controller;
+  final RedirectSkipper redirectSkipper;
 
-  const _WebViewWidget({Key? key, required this.loadingState, required this.controller}) : super(key: key);
+  const _WebViewWidget({
+    required this.loadingState,
+    required this.controller,
+    required this.redirectSkipper,
+  });
 
   @override
   State<_WebViewWidget> createState() => __WebViewWidgetState();
@@ -265,6 +251,9 @@ class __WebViewWidgetState extends State<_WebViewWidget> {
           onPageStarted: (String url) {
             debugPrint('Page started loading: $url');
             widget.loadingState.startLoading(); // Start loading in provider
+            if (widget.redirectSkipper.pageStarted(url)) {
+              unawaited(widget.controller.goBack());
+            }
           },
           onPageFinished: (String url) {
             debugPrint('Page finished loading: $url');
@@ -276,12 +265,54 @@ class __WebViewWidgetState extends State<_WebViewWidget> {
           },
           onNavigationRequest: (NavigationRequest request) {
             debugPrint('Navigating to ${request.url}');
+            if (widget.redirectSkipper.redirecting(request.url)) {
+              unawaited(widget.controller.goBack());
+              return NavigationDecision.prevent;
+            }
+            if (Utils.shouldOpenExternally(request.url)) {
+              unawaited(_openExternally(request.url));
+              return NavigationDecision.prevent;
+            }
             return NavigationDecision.navigate;
           },
         ),
-      )
-     ..setUserAgent('orgfarm-mobile-app') // Set the custom user-agent
-     ..loadRequest(Uri.parse('https://orgfarm.store'));
+      );
+    unawaited(_openSite());
+  }
+
+  Future<void> _openSite() async {
+    var userAgent = 'orgfarm-mobile-app';
+    // Cashfree only offers UPI apps when it can tell this is an Android phone.
+    // Without the connection it would offer just a QR code, so in that case
+    // keep the short name, which still lets customers type a UPI ID.
+    if (Platform.isAndroid && await _connectCashfree()) {
+      final androidName = await widget.controller.getUserAgent();
+      if (androidName != null) userAgent = '$androidName $userAgent';
+    }
+    await widget.controller.setUserAgent(userAgent);
+    await widget.controller.loadRequest(Uri.parse('https://orgfarm.store'));
+  }
+
+  /// Lets Cashfree's checkout list and open UPI apps. See CashfreeBridge.kt.
+  Future<bool> _connectCashfree() async {
+    try {
+      final webView = widget.controller.platform as AndroidWebViewController;
+      return await const MethodChannel('orgfarm/cashfree').invokeMethod<bool>(
+            'connect',
+            {'webViewId': webView.webViewIdentifier},
+          ) ??
+          false;
+    } catch (e) {
+      debugPrint('Could not connect Cashfree: $e');
+      return false;
+    }
+  }
+
+  Future<void> _openExternally(String url) async {
+    final opened = await Utils.openExternally(url);
+    if (!opened && mounted) {
+      SnackBarUtils.showCustomSnackBar(context, 'Could not open this link.');
+    }
   }
 
   @override
