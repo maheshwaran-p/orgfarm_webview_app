@@ -45,6 +45,7 @@ dependencies:
   firebase_messaging:
   flutter_local_notifications: ^18.0.1
   webview_flutter: ^4.9.0
+  webview_flutter_android: ^3.16.9
 
 
 dev_dependencies:

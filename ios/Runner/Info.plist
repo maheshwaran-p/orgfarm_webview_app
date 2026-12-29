@@ -22,6 +22,32 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>upi</string>
+		<string>tez</string>
+		<string>gpay</string>
+		<string>paytmmp</string>
+		<string>phonepe</string>
+		<string>amazonpay</string>
+		<string>credpay</string>
+		<string>bhim</string>
+		<string>navipay</string>
+		<string>mobikwik</string>
+		<string>myairtel</string>
+		<string>popclubapp</string>
+		<string>super</string>
+		<string>kiwi</string>
+		<string>simplypayupi</string>
+		<string>whatsapp-consumer</string>
+		<string>tnupi</string>
+		<string>postpe</string>
+		<string>imobile</string>
+		<string>payzapp</string>
+		<string>fpupi</string>
+		<string>snapmint</string>
+		<string>whatsapp</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

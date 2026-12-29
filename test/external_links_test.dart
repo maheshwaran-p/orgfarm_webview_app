@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orgfarm/utils_service.dart';
 
@@ -18,6 +19,10 @@ void main() {
       'tez://upi/pay?pa=shop@bank',
       'phonepe://pay?pa=shop@bank',
       'paytmmp://pay?pa=shop@bank',
+      'credpay://upi/pay?pa=shop@bank',
+      'amazonpay://upi/pay?pa=shop@bank',
+      'navipay://upi/pay?pa=shop@bank',
+      'intent://pay?pa=shop@bank#Intent;scheme=upi;package=com.phonepe.app;end',
     ]) {
       expect(Utils.shouldOpenExternally(url), isTrue, reason: url);
     }
@@ -55,6 +60,44 @@ void main() {
       Utils.externalCandidates('intent:${upi.substring(4)}'
           '#Intent;scheme=upi;package=com.phonepe.app;end'),
       [upi],
+    );
+  });
+
+  test('intent links try the app they name first, then any app', () async {
+    final tried = <(String, String?)>[];
+    final opened = await Utils.openExternally(
+      'intent://pay?pa=shop@bank#Intent;scheme=upi;package=com.phonepe.app;end',
+      launcher: (url, package) async {
+        tried.add((url, package));
+        return package == null;
+      },
+    );
+    expect(opened, isTrue);
+    expect(tried, [
+      ('upi://pay?pa=shop@bank', 'com.phonepe.app'),
+      ('upi://pay?pa=shop@bank', null),
+    ]);
+  });
+
+  test('a missing app does not stop the browser fallback', () async {
+    final opened = await Utils.openExternally(
+      'whatsapp://send?phone=91',
+      launcher: (url, package) async {
+        if (url.startsWith('whatsapp:')) {
+          throw PlatformException(code: 'ACTIVITY_NOT_FOUND');
+        }
+        return url == 'https://api.whatsapp.com/send?phone=91';
+      },
+    );
+    expect(opened, isTrue);
+  });
+
+  test('reports failure when no app can open the link', () async {
+    expect(
+      await Utils.openExternally('upi://pay?pa=shop@bank',
+          launcher: (url, package) async =>
+              throw PlatformException(code: 'ACTIVITY_NOT_FOUND')),
+      isFalse,
     );
   });
 
